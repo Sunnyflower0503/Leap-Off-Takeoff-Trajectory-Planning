@@ -7,7 +7,7 @@ clear; clc;
 this_dir = fileparts(mfilename('fullpath'));
 gj_dir = fileparts(this_dir);
 result_dir = fullfile(gj_dir, 'results', 'initial_support_angle_envelope_relaxed_v4');
-theta_set = [30, 35, 40];
+theta_set = 40;
 
 rows = repmat(empty_row(), numel(theta_set), 1);
 
@@ -104,7 +104,7 @@ row.throttle_sat_fraction_after1 = mean(main_u >= 0.949, 'omitnan');
 if isfield(sim, 'pitch_delta')
     pitch_delta = sim.pitch_delta(idx);
     row.max_abs_pitch_throttle_delta_after1 = max(abs(pitch_delta), [], 'omitnan');
-    row.pitch_throttle_delta_sat_fraction_after1 = mean(abs(pitch_delta) >= 0.279, 'omitnan');
+    row.pitch_throttle_delta_sat_fraction_after1 = mean(abs(pitch_delta) >= 0.379, 'omitnan');
 end
 if isfield(sim, 'pitch_priority_active')
     row.pitch_throttle_priority_fraction_after1 = mean(sim.pitch_priority_active(idx), 'omitnan');

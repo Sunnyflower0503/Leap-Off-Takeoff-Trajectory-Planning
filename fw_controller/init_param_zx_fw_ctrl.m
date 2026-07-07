@@ -45,11 +45,11 @@ param.fw_pitch_throttle_enable = true;
 param.fw_pitch_throttle_front_idx = 1:4;   % ZX 8桨前组; 若用4通道13/24逻辑可改成 [1 3]
 param.fw_pitch_throttle_rear_idx = 5:8;    % ZX 8桨后组; 若用4通道13/24逻辑可改成 [2 4]
 param.fw_pitch_throttle_fd_step = 0.02;
-param.fw_pitch_throttle_du_max = 0.18;
+param.fw_pitch_throttle_du_max = 0.25;
 param.fw_pitch_throttle_priority_enable = true;
-param.fw_pitch_throttle_priority_moment_frac = 0.55;
-param.fw_pitch_throttle_priority_elevon_frac = 0.80;
-param.fw_pitch_throttle_priority_gain = 0.85;
+param.fw_pitch_throttle_priority_moment_frac = 0.35;
+param.fw_pitch_throttle_priority_elevon_frac = 0.60;
+param.fw_pitch_throttle_priority_gain = 1.15;
 param.fw_alloc_weights = diag([2.0, 3.0]);
 
 end

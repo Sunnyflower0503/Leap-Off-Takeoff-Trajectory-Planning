@@ -24,7 +24,7 @@ param.fw_pitch_max = 95 * param.D2R;
 param.fw_pitch_min = -20 * param.D2R;
 param.fw_gamma_max = 70 * param.D2R;
 param.fw_pitch_throttle_enable = true;
-param.fw_pitch_throttle_du_max = 0.28;
+param.fw_pitch_throttle_du_max = 0.38;
 param.moment_max = [2.4; 3.4; 0.0];
 
 fprintf('===== Initial support angle envelope sweep =====\n');
@@ -81,7 +81,7 @@ fprintf('===== Initial support angle envelope sweep complete =====\n');
 
 function cfg = envelope_config()
 cfg = struct();
-cfg.theta_initial_set_deg = 20:5:60;
+cfg.theta_initial_set_deg = 40;
 cfg.run_closedloop = true;
 cfg.reuse_closedloop_logs = false;
 

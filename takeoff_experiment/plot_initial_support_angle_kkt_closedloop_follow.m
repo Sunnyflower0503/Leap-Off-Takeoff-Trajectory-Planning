@@ -24,7 +24,7 @@ end
 data = load(log_file, 'summary', 'artifacts');
 summary = data.summary;
 artifacts = data.artifacts;
-theta_set = 30:5:60;
+theta_set = summary.theta_initial_deg(isfinite(summary.theta_initial_deg)).';
 
 rows = repmat(empty_row(), numel(theta_set), 1);
 colors = lines(4);
