@@ -46,6 +46,7 @@ row.max_throttle_after1 = NaN;
 row.throttle_sat_fraction_after1 = NaN;
 row.max_abs_pitch_throttle_delta_after1 = NaN;
 row.pitch_throttle_delta_sat_fraction_after1 = NaN;
+row.pitch_throttle_priority_fraction_after1 = NaN;
 row.mean_front_throttle_after1 = NaN;
 row.mean_rear_throttle_after1 = NaN;
 row.mean_front_minus_rear_throttle_after1 = NaN;
@@ -104,6 +105,9 @@ if isfield(sim, 'pitch_delta')
     pitch_delta = sim.pitch_delta(idx);
     row.max_abs_pitch_throttle_delta_after1 = max(abs(pitch_delta), [], 'omitnan');
     row.pitch_throttle_delta_sat_fraction_after1 = mean(abs(pitch_delta) >= 0.279, 'omitnan');
+end
+if isfield(sim, 'pitch_priority_active')
+    row.pitch_throttle_priority_fraction_after1 = mean(sim.pitch_priority_active(idx), 'omitnan');
 end
 front_u = mean(sim.main_u(1:4, idx), 1);
 rear_u = mean(sim.main_u(5:8, idx), 1);

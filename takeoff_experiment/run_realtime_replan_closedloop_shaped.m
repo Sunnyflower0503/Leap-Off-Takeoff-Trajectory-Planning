@@ -328,6 +328,7 @@ cmd_a_ref = nan(3, n);
 cmd_h_ref = nan(1, n);
 cmd_path_speed = nan(1, n);
 pitch_delta = zeros(1, n);
+pitch_priority_active = false(1, n);
 pitch_moment_fraction = nan(1, n);
 m_des_log = nan(3, n);
 elevon_roll_contrib_deg = nan(2, n);
@@ -490,6 +491,9 @@ for k = 1:n
     if isfield(dbg.alloc, 'pitch_throttle_delta')
         pitch_delta(k) = dbg.alloc.pitch_throttle_delta;
     end
+    if isfield(dbg.alloc, 'pitch_priority_active')
+        pitch_priority_active(k) = dbg.alloc.pitch_priority_active;
+    end
     if isfield(dbg, 'm_des')
         m_des_log(:, k) = dbg.m_des(:);
         pitch_moment_fraction(k) = abs(dbg.m_des(2)) / max(param.moment_max(2), eps);
@@ -637,6 +641,7 @@ sim.Va_ref_mps = Va_ref;
 sim.main_u = main_u;
 sim.elevon_deg = elevon_deg;
 sim.pitch_delta = pitch_delta;
+sim.pitch_priority_active = pitch_priority_active;
 sim.pitch_moment_fraction = pitch_moment_fraction;
 sim.m_des_Nm = m_des_log;
 sim.elevon_roll_contrib_deg = elevon_roll_contrib_deg;

@@ -47,6 +47,7 @@ end
 
 B_full = B;
 use_pitch_throttle = isfield(param, 'fw_pitch_throttle_enable') && param.fw_pitch_throttle_enable;
+B_dt = [];
 if use_pitch_throttle
     dt_step = param.fw_pitch_throttle_fd_step;
     u_pitch = apply_pitch_throttle_delta(u_main, dt_step, param);
@@ -60,17 +61,33 @@ if use_pitch_throttle
 end
 
 err = target - m0;
+pitch_throttle_delta = 0;
+pitch_priority_active = false;
+if use_pitch_throttle && should_prioritize_pitch_throttle(target, dae, param) ...
+        && numel(B_dt) >= 2 && abs(B_dt(2)) > 1e-9
+    pitch_priority_active = true;
+    priority_gain = get_param_default(param, 'fw_pitch_throttle_priority_gain', 0.85);
+    pitch_delta_pre = priority_gain * err(2) / B_dt(2);
+    pitch_delta_pre = sat(pitch_delta_pre, ...
+        -param.fw_pitch_throttle_du_max, param.fw_pitch_throttle_du_max);
+    u_main = apply_pitch_throttle_delta(u_main, pitch_delta_pre, param);
+    pitch_throttle_delta = signed_pitch_delta(u_main, dt_main * ones(8, 1), param);
+    m0 = total_roll_pitch_moment(dae, u_main, x, param);
+    err = target - m0;
+end
+
 A = W * B_full;
 b = W * err;
 delta_alloc = (A' * A + lambda * eye(size(B_full, 2))) \ (A' * b);
 d_dae = sat(delta_alloc(1:2), -du_max, du_max);
 dae = sat(dae + d_dae, param.delta_ae_lim(1), param.delta_ae_lim(2));
 
-pitch_throttle_delta = 0;
 if use_pitch_throttle
-    pitch_throttle_delta = sat(delta_alloc(3), ...
-        -param.fw_pitch_throttle_du_max, param.fw_pitch_throttle_du_max);
-    u_main = apply_pitch_throttle_delta(u_main, pitch_throttle_delta, param);
+    pitch_delta_remain = sat(delta_alloc(3), ...
+        -(param.fw_pitch_throttle_du_max - abs(pitch_throttle_delta)), ...
+        param.fw_pitch_throttle_du_max - abs(pitch_throttle_delta));
+    pitch_throttle_delta = pitch_throttle_delta + pitch_delta_remain;
+    u_main = apply_pitch_throttle_delta(dt_main * ones(8, 1), pitch_throttle_delta, param);
 end
 
 u = [u_main; u_add; dae];
@@ -82,8 +99,9 @@ dbg.B = B_full;
 dbg.dt_main = dt_main;
 dbg.u_main = u_main;
 dbg.pitch_throttle_delta = pitch_throttle_delta;
+dbg.pitch_priority_active = pitch_priority_active;
 dbg.delta_ae = dae;
-dbg.note = 'GJ FW mode: elevon Mx/My allocation plus optional front/rear throttle pitch assist.';
+dbg.note = 'GJ FW mode: elevon Mx/My allocation plus prioritized front/rear throttle pitch assist.';
 end
 
 function mxy = total_roll_pitch_moment(dae, u_main, x, param)
@@ -109,4 +127,28 @@ rear_idx = param.fw_pitch_throttle_rear_idx;
 d_front = mean(u_pitch(front_idx) - u_base(front_idx));
 d_rear = mean(u_base(rear_idx) - u_pitch(rear_idx));
 d = 0.5 * (d_front + d_rear);
+end
+
+function yes = should_prioritize_pitch_throttle(target, dae, param)
+if isfield(param, 'fw_pitch_throttle_priority_enable') ...
+        && ~param.fw_pitch_throttle_priority_enable
+    yes = false;
+    return;
+end
+moment_frac_trigger = get_param_default(param, ...
+    'fw_pitch_throttle_priority_moment_frac', 0.55);
+elevon_frac_trigger = get_param_default(param, ...
+    'fw_pitch_throttle_priority_elevon_frac', 0.80);
+pitch_frac = abs(target(2)) / max(abs(param.moment_max(2)), eps);
+elevon_limit = max(abs(param.delta_ae_lim(:)));
+elevon_frac = max(abs(dae(:))) / max(elevon_limit, eps);
+yes = pitch_frac >= moment_frac_trigger || elevon_frac >= elevon_frac_trigger;
+end
+
+function v = get_param_default(param, name, default_value)
+if isfield(param, name) && ~isempty(param.(name))
+    v = param.(name);
+else
+    v = default_value;
+end
 end
