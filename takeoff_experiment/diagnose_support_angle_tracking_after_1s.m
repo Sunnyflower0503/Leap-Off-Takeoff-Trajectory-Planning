@@ -44,6 +44,13 @@ row.max_pitch_moment_fraction_after1 = NaN;
 row.pitch_moment_sat_fraction_after1 = NaN;
 row.max_throttle_after1 = NaN;
 row.throttle_sat_fraction_after1 = NaN;
+row.max_abs_pitch_throttle_delta_after1 = NaN;
+row.pitch_throttle_delta_sat_fraction_after1 = NaN;
+row.mean_front_throttle_after1 = NaN;
+row.mean_rear_throttle_after1 = NaN;
+row.mean_front_minus_rear_throttle_after1 = NaN;
+row.front_throttle_sat_fraction_after1 = NaN;
+row.rear_throttle_floor_fraction_after1 = NaN;
 row.min_Va_after1_mps = NaN;
 row.mean_Va_after1_mps = NaN;
 row.mode_normal_count_after1 = NaN;
@@ -92,6 +99,19 @@ row.pitch_moment_sat_fraction_after1 = mean(pm >= 0.995, 'omitnan');
 main_u = max(sim.main_u(:, idx), [], 1);
 row.max_throttle_after1 = max(main_u, [], 'omitnan');
 row.throttle_sat_fraction_after1 = mean(main_u >= 0.949, 'omitnan');
+
+if isfield(sim, 'pitch_delta')
+    pitch_delta = sim.pitch_delta(idx);
+    row.max_abs_pitch_throttle_delta_after1 = max(abs(pitch_delta), [], 'omitnan');
+    row.pitch_throttle_delta_sat_fraction_after1 = mean(abs(pitch_delta) >= 0.279, 'omitnan');
+end
+front_u = mean(sim.main_u(1:4, idx), 1);
+rear_u = mean(sim.main_u(5:8, idx), 1);
+row.mean_front_throttle_after1 = mean(front_u, 'omitnan');
+row.mean_rear_throttle_after1 = mean(rear_u, 'omitnan');
+row.mean_front_minus_rear_throttle_after1 = mean(front_u - rear_u, 'omitnan');
+row.front_throttle_sat_fraction_after1 = mean(front_u >= 0.949, 'omitnan');
+row.rear_throttle_floor_fraction_after1 = mean(rear_u <= 0.101, 'omitnan');
 
 Va = sim.Va_mps(idx);
 row.min_Va_after1_mps = min(Va, [], 'omitnan');

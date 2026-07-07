@@ -53,43 +53,47 @@ for i = 1:numel(theta_set)
     saved = load(log_path, 'sim', 'metrics');
     sim = saved.sim;
     metrics = saved.metrics;
+    terminal_idx = min(sim.terminal_idx, numel(sim.t));
+    terminal_range = 1:terminal_idx;
 
     rows(i) = summarize_case(theta0, sample_qp, ref_qp, sim, metrics);
 
     figure(f_path);
     nexttile;
     plot(sample_qp.p(1, :), -sample_qp.p(3, :), '-', 'Color', colors(1, :), 'LineWidth', 1.5); hold on;
-    plot(sim.kkt_preview_x_ref_m, sim.kkt_preview_h_ref_m, '--', 'Color', colors(2, :), 'LineWidth', 1.3);
-    plot(sim.cmd_x_ref_m, sim.cmd_h_ref_m, ':', 'Color', colors(3, :), 'LineWidth', 1.5);
-    plot(sim.X(1, :), sim.h_m, '-', 'Color', colors(4, :), 'LineWidth', 1.3);
+    plot(sim.kkt_preview_x_ref_m(terminal_range), sim.kkt_preview_h_ref_m(terminal_range), '--', 'Color', colors(2, :), 'LineWidth', 1.3);
+    plot(sim.cmd_x_ref_m(terminal_range), sim.cmd_h_ref_m(terminal_range), ':', 'Color', colors(3, :), 'LineWidth', 1.5);
+    plot(sim.X(1, terminal_range), sim.h_m(terminal_range), '-', 'Color', colors(4, :), 'LineWidth', 1.3);
+    plot(sim.x_target_m, sim.h_target_m, 'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 4);
     grid on; xlabel('x / m'); ylabel('h / m');
     title(sprintf('\\theta_0 = %.0f deg', theta0));
     if i == 1
         legend('constrained QP', 'raw realtime KKT preview', ...
-            'command ref', 'actual closed loop', 'Location', 'best');
+            'command ref', 'actual closed loop', 'target', 'Location', 'best');
     end
 
     figure(f_time);
     nexttile;
     plot(sample_qp.t, -sample_qp.p(3, :), '-', 'Color', colors(1, :), 'LineWidth', 1.5); hold on;
-    plot(sim.t, sim.kkt_preview_h_ref_m, '--', 'Color', colors(2, :), 'LineWidth', 1.3);
-    plot(sim.t, sim.cmd_h_ref_m, ':', 'Color', colors(3, :), 'LineWidth', 1.5);
-    plot(sim.t, sim.h_m, '-', 'Color', colors(4, :), 'LineWidth', 1.3);
+    plot(sim.t(terminal_range), sim.kkt_preview_h_ref_m(terminal_range), '--', 'Color', colors(2, :), 'LineWidth', 1.3);
+    plot(sim.t(terminal_range), sim.cmd_h_ref_m(terminal_range), ':', 'Color', colors(3, :), 'LineWidth', 1.5);
+    plot(sim.t(terminal_range), sim.h_m(terminal_range), '-', 'Color', colors(4, :), 'LineWidth', 1.3);
+    xline(sim.t(terminal_idx), 'k:', 'T');
     grid on; xlabel('time / s'); ylabel('h / m');
     title(sprintf('\\theta_0 = %.0f deg', theta0));
     if i == 1
         legend('constrained QP', 'raw realtime KKT preview', ...
-            'command ref', 'actual closed loop', 'Location', 'best');
+            'command ref', 'actual closed loop', 'T', 'Location', 'best');
     end
 end
 
 figure(f_path);
-sgtitle('Initial support angle sweep: QP vs raw realtime KKT preview vs command vs actual');
+sgtitle('Initial support angle sweep: QP vs raw realtime KKT preview vs command vs actual, plotted to QP terminal time');
 saveas(f_path, fullfile(fig_dir, 'initial_support_angle_kkt_closedloop_paths.png'));
 savefig(f_path, fullfile(fig_dir, 'initial_support_angle_kkt_closedloop_paths.fig'));
 
 figure(f_time);
-sgtitle('Initial support angle sweep: height tracking over time');
+sgtitle('Initial support angle sweep: height tracking over QP task horizon');
 saveas(f_time, fullfile(fig_dir, 'initial_support_angle_kkt_closedloop_height_time.png'));
 savefig(f_time, fullfile(fig_dir, 'initial_support_angle_kkt_closedloop_height_time.fig'));
 
