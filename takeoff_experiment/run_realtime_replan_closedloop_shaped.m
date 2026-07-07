@@ -160,6 +160,22 @@ cfg.terminal_refine.throttle_base = 0.43;
 cfg.terminal_refine.throttle_Va_gain = 0.08;
 cfg.terminal_refine.throttle_min_fraction = 0.35;
 cfg.terminal_refine.throttle_max_fraction = 0.80;
+cfg.terminal_refine.height_lag_enter_m = 0.8;
+cfg.terminal_refine.adaptive_enable_theta_deg = 45.0;
+cfg.terminal_refine.height_lag_full_m = 2.2;
+cfg.terminal_refine.height_lag_throttle_base = 0.56;
+cfg.terminal_refine.height_lag_Va_lower_delta_mps = 0.5;
+cfg.terminal_refine.height_lag_x_error_Va_gain = 0.1;
+cfg.terminal_refine.height_lag_kh = 2.2;
+cfg.terminal_refine.height_lag_hdot_max_mps = 6.5;
+cfg.terminal_refine.height_lag_theta_max_deg = 38.0;
+cfg.terminal_refine.height_lag_Vx_max_mps = 6.0;
+cfg.terminal_refine.x_capture_enter_m = 15.0;
+cfg.terminal_refine.x_capture_throttle_base = 0.42;
+cfg.terminal_refine.x_capture_Va_lower_delta_mps = 0.3;
+cfg.terminal_refine.x_capture_x_error_Va_gain = 3.5;
+cfg.terminal_refine.x_capture_Vx_max_mps = 4.5;
+cfg.terminal_refine.x_capture_theta_bias_deg = 8.0;
 
 cfg.validator.n_eval = 90;
 cfg.validator.late_ratio = 0.60;
@@ -916,8 +932,51 @@ kx = cfg.terminal_refine.kx;
 hdot_max_cfg = cfg.terminal_refine.hdot_max_mps;
 Va_upper_delta = cfg.terminal_refine.Va_upper_delta_mps;
 Va_lower_delta = cfg.terminal_refine.Va_lower_delta_mps;
+x_error_Va_gain = cfg.terminal_refine.x_error_Va_gain;
+kh = cfg.terminal_refine.kh;
+throttle_base = cfg.terminal_refine.throttle_base;
 Vx_max_bias = 0.0;
 theta_max_deg = cfg.terminal_refine.theta_max_deg;
+Vx_max_cfg = cfg.terminal_refine.Vx_max_mps;
+adaptive_terminal = cfg.plan.theta_initial_deg >= cfg.terminal_refine.adaptive_enable_theta_deg;
+height_lag_blend = 0.0;
+if adaptive_terminal
+    height_lag_blend = min(max((h_err - cfg.terminal_refine.height_lag_enter_m) / ...
+        max(cfg.terminal_refine.height_lag_full_m - cfg.terminal_refine.height_lag_enter_m, eps), 0), 1);
+end
+if height_lag_blend > 0
+    Va_lower_delta = (1 - height_lag_blend) * Va_lower_delta ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_Va_lower_delta_mps;
+    x_error_Va_gain = (1 - height_lag_blend) * x_error_Va_gain ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_x_error_Va_gain;
+    kh = (1 - height_lag_blend) * kh ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_kh;
+    hdot_max_cfg = max(hdot_max_cfg, ...
+        (1 - height_lag_blend) * hdot_max_cfg ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_hdot_max_mps);
+    theta_max_deg = max(theta_max_deg, cfg.terminal_refine.height_lag_theta_max_deg);
+    Vx_max_cfg = (1 - height_lag_blend) * Vx_max_cfg ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_Vx_max_mps;
+    throttle_base = (1 - height_lag_blend) * throttle_base ...
+        + height_lag_blend * cfg.terminal_refine.height_lag_throttle_base;
+end
+x_capture_blend = 0.0;
+if adaptive_terminal
+    x_capture_blend = min(max((cfg.terminal_refine.x_capture_enter_m - x_err) / ...
+        max(cfg.terminal_refine.x_capture_enter_m, eps), 0), 1);
+end
+theta_bias_deg = 0.0;
+if x_capture_blend > 0
+    Va_lower_delta = (1 - x_capture_blend) * Va_lower_delta ...
+        + x_capture_blend * cfg.terminal_refine.x_capture_Va_lower_delta_mps;
+    x_error_Va_gain = (1 - x_capture_blend) * x_error_Va_gain ...
+        + x_capture_blend * cfg.terminal_refine.x_capture_x_error_Va_gain;
+    Vx_max_cfg = (1 - x_capture_blend) * Vx_max_cfg ...
+        + x_capture_blend * cfg.terminal_refine.x_capture_Vx_max_mps;
+    throttle_base = (1 - x_capture_blend) * throttle_base ...
+        + x_capture_blend * cfg.terminal_refine.x_capture_throttle_base;
+    theta_bias_deg = x_capture_blend * cfg.terminal_refine.x_capture_theta_bias_deg;
+end
 if cfg.scheduler.enabled
     if progress.lag && Va_now > 8.5
         kx = kx * cfg.scheduler.lag_kx_multiplier;
@@ -933,7 +992,7 @@ if cfg.scheduler.enabled
     end
 end
 Vx_cmd_min = max(0.75 * Va_target, cfg.terminal_refine.Vx_min_mps);
-Vx_cmd_max = min(1.25 * Va_target + Vx_max_bias, cfg.terminal_refine.Vx_max_mps);
+Vx_cmd_max = min(1.25 * Va_target + Vx_max_bias, Vx_max_cfg);
 if cfg.scheduler.enabled && progress.ahead
     Vx_cmd_max = min(Vx_cmd_max, Va_target + cfg.scheduler.ahead_Vx_upper_delta_mps);
 end
@@ -942,20 +1001,24 @@ hdot_cmd_max = min(0.5 * Va_target, hdot_max_cfg);
 Va_cmd_min = max(cfg.terminal_refine.Va_min_mps, Va_target - Va_lower_delta);
 Va_cmd_max = min(cfg.terminal_refine.Va_max_mps, Va_target + Va_upper_delta);
 Vx_cmd = min(max(Va_target + kx * x_err / tgo, Vx_cmd_min), Vx_cmd_max);
-hdot_cmd = min(max(cfg.terminal_refine.kh * h_err / tgo, hdot_cmd_min), hdot_cmd_max);
+hdot_cmd = min(max(kh * h_err / tgo, hdot_cmd_min), hdot_cmd_max);
 gamma_cmd = atan2(hdot_cmd, max(Vx_cmd, 3.0));
 theta_deg = rad2deg(gamma_cmd) + cfg.terminal_refine.alpha_trim_deg;
+theta_deg = theta_deg + theta_bias_deg;
 theta_deg = min(max(theta_deg, cfg.terminal_refine.theta_min_deg), theta_max_deg);
 terminal_speed = hypot(Vx_cmd, hdot_cmd);
 blend = min(max(cfg.terminal_refine.path_speed_blend, 0), 1);
 Va_base = blend * raw_path_speed + (1 - blend) * terminal_speed;
+Va_x_error = (1 - x_capture_blend) * x_err ...
+    + x_capture_blend * min(x_err, 0);
 Va_cmd = Va_base ...
     + cfg.terminal_refine.kV * Va_err ...
-    + cfg.terminal_refine.x_error_Va_gain * (x_err / tgo);
+    + x_error_Va_gain * (Va_x_error / tgo);
 Va_cmd = min(max(Va_cmd, Va_cmd_min), Va_cmd_max);
 Vx_cmd = min(Vx_cmd, sqrt(max(Va_cmd^2 - hdot_cmd^2, 0)));
 gamma_cmd = atan2(hdot_cmd, max(Vx_cmd, 3.0));
 theta_deg = rad2deg(gamma_cmd) + cfg.terminal_refine.alpha_trim_deg;
+theta_deg = theta_deg + theta_bias_deg;
 theta_deg = min(max(theta_deg, cfg.terminal_refine.theta_min_deg), theta_max_deg);
 
 ref.theta_d = deg2rad(theta_deg);
@@ -967,7 +1030,7 @@ if isfield(ref, 'p_d') && numel(ref.p_d) >= 3
     ref.p_d(3) = -raw_ref_h;
 end
 ref.path_speed_mps = raw_path_speed;
-throttle_d = cfg.terminal_refine.throttle_base ...
+throttle_d = throttle_base ...
     + cfg.terminal_refine.throttle_Va_gain * (Va_cmd - Va_now) ...
     + 0.02 * Va_err;
 throttle_d = min(max(throttle_d, ...

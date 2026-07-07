@@ -73,6 +73,7 @@ disp(' ');
 disp(summary(:, {'theta_initial_deg', 'qp_feasible', 'qp_semantic_pass', ...
     'qp_soft_semantic_pass', 'kkt_semantic_pass', 'realtime_kkt_agreement_pass', ...
     'closedloop_success', 'realtime_kkt_rmse_x_m', 'realtime_kkt_rmse_h_m', ...
+    'realtime_kkt_rmse_path_m', 'realtime_kkt_fit_score', ...
     'closedloop_final_x_error_m', ...
     'closedloop_final_altitude_error_m', 'closedloop_final_Va_mps', 'fail_reason'}));
 fprintf('Saved: %s\n', fullfile(out_dir, 'initial_support_angle_envelope_summary.csv'));
@@ -81,7 +82,7 @@ fprintf('===== Initial support angle envelope sweep complete =====\n');
 
 function cfg = envelope_config()
 cfg = struct();
-cfg.theta_initial_set_deg = 40;
+cfg.theta_initial_set_deg = 30:5:60;
 cfg.run_closedloop = true;
 cfg.reuse_closedloop_logs = false;
 
@@ -140,6 +141,7 @@ cfg.min_dh_m = -1e-7;
 cfg.kkt_rmse_x_pass_m = 1.0;
 cfg.kkt_rmse_h_pass_m = 1.0;
 cfg.kkt_max_abs_h_pass_m = 1.8;
+cfg.kkt_fit_score_zero_rmse_m = 2.0;
 end
 
 function c = nominal_case(theta0)
@@ -187,6 +189,12 @@ row.realtime_kkt_rmse_h_m = NaN;
 row.realtime_kkt_rmse_Va_mps = NaN;
 row.realtime_kkt_max_abs_x_m = NaN;
 row.realtime_kkt_max_abs_h_m = NaN;
+row.realtime_kkt_rmse_path_m = NaN;
+row.realtime_kkt_max_abs_path_m = NaN;
+row.realtime_kkt_endpoint_x_error_m = NaN;
+row.realtime_kkt_endpoint_h_error_m = NaN;
+row.realtime_kkt_norm_rmse_path_pct = NaN;
+row.realtime_kkt_fit_score = NaN;
 row.closedloop_success = false;
 row.closedloop_final_x_error_m = NaN;
 row.closedloop_final_altitude_error_m = NaN;
@@ -344,18 +352,28 @@ end
 dx = rt_x - qp_x;
 dh = rt_h - qp_h;
 dVa = rt_Va - qp_Va;
+path_error = hypot(dx, dh);
 row.realtime_kkt_rmse_x_m = sqrt(mean(dx.^2));
 row.realtime_kkt_rmse_h_m = sqrt(mean(dh.^2));
 row.realtime_kkt_rmse_Va_mps = sqrt(mean(dVa.^2));
 row.realtime_kkt_max_abs_x_m = max(abs(dx));
 row.realtime_kkt_max_abs_h_m = max(abs(dh));
+row.realtime_kkt_rmse_path_m = sqrt(mean(path_error.^2));
+row.realtime_kkt_max_abs_path_m = max(path_error);
+row.realtime_kkt_endpoint_x_error_m = dx(end);
+row.realtime_kkt_endpoint_h_error_m = dh(end);
+path_scale = max(hypot(c.x_f_m, c.h_f_m), eps);
+row.realtime_kkt_norm_rmse_path_pct = 100 * row.realtime_kkt_rmse_path_m / path_scale;
+row.realtime_kkt_fit_score = 100 * max(0, ...
+    1 - row.realtime_kkt_rmse_path_m / cfg.kkt_fit_score_zero_rmse_m);
 row.realtime_kkt_agreement_pass = row.realtime_kkt_rmse_x_m <= cfg.kkt_rmse_x_pass_m ...
     && row.realtime_kkt_rmse_h_m <= cfg.kkt_rmse_h_pass_m ...
     && row.realtime_kkt_max_abs_h_m <= cfg.kkt_max_abs_h_pass_m;
 if ~row.realtime_kkt_agreement_pass
     row.fail_reason = append_fail(row.fail_reason, "realtime_kkt_qp_mismatch");
 end
-artifact.realtime_preview_agreement = struct('t', t_valid, 'dx', dx, 'dh', dh, 'dVa', dVa);
+artifact.realtime_preview_agreement = struct('t', t_valid, 'dx', dx, 'dh', dh, ...
+    'dVa', dVa, 'path_error', path_error);
 end
 
 function s = append_fail(s, item)
@@ -642,11 +660,12 @@ title('layer pass/fail');
 
 nexttile;
 plot(theta, summary.realtime_kkt_rmse_x_m, 'o-', ...
-    theta, summary.realtime_kkt_rmse_h_m, 's-', 'LineWidth', 1.5);
+    theta, summary.realtime_kkt_rmse_h_m, 's-', ...
+    theta, summary.realtime_kkt_rmse_path_m, '^-', 'LineWidth', 1.5);
 yline(cfg.kkt_rmse_x_pass_m, 'k--');
 yline(cfg.kkt_rmse_h_pass_m, 'k:');
 grid on; xlabel('initial support pitch angle / deg'); ylabel('RMSE');
-legend('x RMSE / m', 'h RMSE / m', 'Location', 'best');
+legend('x RMSE / m', 'h RMSE / m', 'path RMSE / m', 'Location', 'best');
 title('raw realtime KKT preview agreement with QP');
 
 nexttile;
@@ -694,16 +713,20 @@ txt(end + 1) = sprintf("- Full closed-loop range: %s.", range_text(summary.theta
 txt(end + 1) = "";
 txt(end + 1) = sprintf("Raw realtime KKT preview agreement criterion: RMSE x <= %.2f m, RMSE h <= %.2f m, max |h error| <= %.2f m.", ...
     cfg.kkt_rmse_x_pass_m, cfg.kkt_rmse_h_pass_m, cfg.kkt_max_abs_h_pass_m);
+txt(end + 1) = sprintf("KKT-QP fit score: 100 * max(0, 1 - path_RMSE / %.2f m), where path_RMSE = RMS(sqrt(dx^2 + dh^2)); higher is better.", ...
+    cfg.kkt_fit_score_zero_rmse_m);
 txt(end + 1) = "";
 txt(end + 1) = "## Per-angle summary";
 txt(end + 1) = "";
-txt(end + 1) = "| theta0 deg | soft QP | realtime KKT agreement | closed loop | realtime KKT RMSE h m | final h err m | fail reason |";
-txt(end + 1) = "|---:|:---:|:---:|:---:|---:|---:|---|";
+txt(end + 1) = "| theta0 deg | soft QP | realtime KKT agreement | KKT path RMSE m | KKT fit score | closed loop | final x err m | final h err m | fail reason |";
+txt(end + 1) = "|---:|:---:|:---:|---:|---:|:---:|---:|---:|---|";
 for i = 1:height(summary)
-    txt(end + 1) = sprintf("| %.1f | %d | %d | %d | %.3f | %.3f | %s |", ...
+    txt(end + 1) = sprintf("| %.1f | %d | %d | %.3f | %.1f | %d | %.3f | %.3f | %s |", ...
         summary.theta_initial_deg(i), summary.qp_soft_semantic_pass(i), ...
-        summary.realtime_kkt_agreement_pass(i), summary.closedloop_success(i), ...
-        summary.realtime_kkt_rmse_h_m(i), summary.closedloop_final_altitude_error_m(i), ...
+        summary.realtime_kkt_agreement_pass(i), ...
+        summary.realtime_kkt_rmse_path_m(i), summary.realtime_kkt_fit_score(i), ...
+        summary.closedloop_success(i), summary.closedloop_final_x_error_m(i), ...
+        summary.closedloop_final_altitude_error_m(i), ...
         string(summary.fail_reason(i)));
 end
 fid = fopen(fullfile(out_dir, 'initial_support_angle_envelope_report.md'), 'w');
