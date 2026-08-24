@@ -1,0 +1,17 @@
+# MATLAB generated files
+*.asv
+*.autosave
+*.mex*
+*.p
+*.slxc
+slprj/
+codegen/
+
+# Planner outputs are reproducible and remain local
+outputs/*
+!outputs/.gitkeep
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.vscode/

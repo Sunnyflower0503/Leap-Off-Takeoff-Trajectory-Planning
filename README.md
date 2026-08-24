@@ -1,108 +1,142 @@
-# GJ3：30-60 度初始支角下的 QP/KKT/闭环验证包
+# 独立跃升起飞轨迹规划器
 
-这个文件夹是从 `GJ` 中整理出来的独立实验包，用来保存当前“多初始支角跃升起飞”工作的源代码和结果。核心目的是比较三条链路：
+这是一个不包含飞机、地面、支架、电机、螺旋桨或控制器模型的 MATLAB 轨迹规划仓库。当前实现以三阶段高度语义生成全量 constrained QP 轨迹，并可从通过审计的 QP 解中提取活跃约束，构造 fast KKT 轨迹。40 m 和 50 m 两个冻结工况已在 MATLAB R2025b 中通过回归。
 
-1. 离线 constrained QP 规划路径。
-2. fast endpoint KKT / realtime KKT preview 规划路径。
-3. 飞机 closed-loop actual 实际闭环轨迹。
-
-当前要回答的问题是：当起飞机从地面支起不同初始姿态角，尤其是 30-60 度时，原来的 constrained QP 语义是否仍然有效；降阶后的 fast KKT 是否还能贴近 QP；最终闭环飞机是否真的跟得上。
-
-## 文件夹内容
-
-- `planner/`
-  轨迹规划相关代码，包括 constrained QP、endpoint fast KKT、轨迹多项式和约束工具。
-
-- `model/`
-  飞机动力学、气动力、地面接触力、六自由度仿真等模型代码。
-
-- `fw_controller/`
-  固定翼控制器、姿态控制、混控和执行器相关代码。
-
-- `takeoff_experiment/`
-  本次跃升起飞实验脚本，包括 QP 规划、fast KKT 实时重规划、闭环仿真、绘图和诊断脚本。
-
-- `tests/`
-  原工程中的测试脚本。`fw_setup_paths` 会把该目录加入 MATLAB 路径，因此这里也一并保留，保证 `GJ3` 可以独立运行而不产生缺失路径警告。
-
-- `results/initial_support_angle_envelope/`
-  原始多初始支角验证结果。
-
-- `results/initial_support_angle_envelope_relaxed/`
-  第一版放松语义结果。该版本把轨迹放得过松，末端出现明显前向超调。
-
-- `results/initial_support_angle_envelope_relaxed_v2/`
-  第二版结果。主要放松离线 constrained QP 语义，QP slack 有所降低，但 realtime KKT 和 closed loop 没有同步改善。
-
-- `results/initial_support_angle_envelope_relaxed_v3/`
-  第三版结果。把 realtime KKT shaping 也一起放松，KKT preview 仍然贴近 QP，但 closed loop 出现终端前冲和高度不足。
-
-- `results/initial_support_angle_envelope_relaxed_v4/`
-  第四版结果。采用中间强度的 realtime shaping，并提前 terminal refine/capture。35-40 度的 x 方向前冲有所降低，但终端高度和空速更差。这是当前复制进来的最新试验状态。
-
-## 主运行脚本
-
-在 MATLAB 中运行：
-
-```matlab
-run('D:\D_zx\26WORK\ShengTai\0610ST_mini_controller\GJ3\takeoff_experiment\run_initial_support_angle_envelope.m')
-```
-
-该脚本会扫描初始支角，并依次评估：
-
-- constrained QP 是否求解成功，以及语义约束是否通过；
-- fast KKT preview 与 constrained QP 的误差；
-- closed-loop actual 是否能跟踪成功。
-
-绘图和诊断脚本：
-
-```matlab
-run('D:\D_zx\26WORK\ShengTai\0610ST_mini_controller\GJ3\takeoff_experiment\plot_initial_support_angle_qp_paths.m')
-run('D:\D_zx\26WORK\ShengTai\0610ST_mini_controller\GJ3\takeoff_experiment\plot_initial_support_angle_kkt_closedloop_follow.m')
-run('D:\D_zx\26WORK\ShengTai\0610ST_mini_controller\GJ3\takeoff_experiment\diagnose_support_angle_tracking_after_1s.m')
-```
-
-当前绘图脚本默认读取：
+## 当前结构
 
 ```text
-results/initial_support_angle_envelope_relaxed_v4
+trajectory_planner/
+├── src/                 # 稳定的 tp_* 公共接口
+│   └── private/         # QP/KKT 数值核心，不作为公共 API
+├── examples/            # 40/50 m 一键示例和自定义任务示例
+├── tests/               # 模型隔离、QP、KKT和端点回归
+├── docs/                # 架构、配置和验证证据
+├── outputs/             # 本地生成结果，默认被 Git 忽略
+└── startup.m            # 添加 src/ 和 examples/ 到 MATLAB 路径
 ```
 
-## 关键结果文件
+仓库中没有 `.slx`、`.mdl`、飞行动力学参数或执行器模型。默认初始状态是一组冻结的数值边界，用于复现已经验证的离架规划条件；用户可直接替换这些数值。
 
-最新版本 `relaxed_v4` 的主要结果：
+## 环境要求
 
-- `results/initial_support_angle_envelope_relaxed_v4/initial_support_angle_envelope_summary.csv`
-- `results/initial_support_angle_envelope_relaxed_v4/initial_support_angle_envelope_report.md`
-- `results/initial_support_angle_envelope_relaxed_v4/initial_support_angle_kkt_closedloop_follow_summary.csv`
-- `results/initial_support_angle_envelope_relaxed_v4/support_angle_tracking_after_1s_diagnostics.csv`
+- MATLAB；当前验证环境为 R2025b。
+- Optimization Toolbox，因为全量 QP 调用 `quadprog`。
+- 只运行 fast KKT 仍建议先运行一次全量 QP，用它冻结对应任务的活跃约束模板。
 
-主要图像：
+## 一键运行
 
-- `results/initial_support_angle_envelope_relaxed_v4/figures/initial_support_angle_qp_paths.png`
-- `results/initial_support_angle_envelope_relaxed_v4/figures/initial_support_angle_qp_semantics.png`
-- `results/initial_support_angle_envelope_relaxed_v4/figures/initial_support_angle_kkt_closedloop_paths.png`
-- `results/initial_support_angle_envelope_relaxed_v4/figures/initial_support_angle_kkt_closedloop_height_time.png`
+在 MATLAB 中：
 
-## 当前结论
+```matlab
+cd('D:\D_zx\26WORK\ShengTai\0610ST_mini_controller\trajectory_planner')
+startup
 
-目前的结果可以把问题分成两段来看：
+% 只计算并返回结果，不写文件
+result = run_planner_example("50m", false);
 
-第一段是 `constrained QP -> fast KKT preview`。这一段基本成立。对于 30-60 度初始支角，fast KKT preview 在多数测试版本中仍然能比较贴近 constrained QP 规划出来的路径。
+% 计算并在 outputs/ 下生成 CSV、MAT 和 PNG
+result = run_planner_example("50m", true);
+```
 
-第二段是 `command ref -> closed-loop actual`。这里才是主要瓶颈。仿真中 1 s 之后反复出现：
+将 `"50m"` 改成 `"40m"` 即可运行 40 m 任务。
 
-- elevon 打到 30 deg 限幅；
-- pitch moment fraction 到 1；
-- throttle 到 0.95；
-- 末端空速不足；
-- 末端 x 前冲，同时高度不足。
+## 直接调用规划接口
 
-因此，当前问题不只是“QP 曲线是否好看”，也不只是“fast KKT 是否能求出来”。真正需要解决的是闭环可跟踪性：规划语义需要考虑飞机和控制器实际能否同时满足高度爬升、速度保持和末端到点要求。
+```matlab
+startup
 
-后续改进方向应包括：
+request = tp_default_request("50m");
+config = tp_default_config();
 
-- 在 constrained QP 语义中加入 pitch moment、elevon、throttle 等闭环能力余量；
-- 放松过于苛刻的后段高度进度约束；
-- 重新考虑终端速度、终端时间和终端高度三者的组合；
-- 必要时调整或重新设计末端跟踪控制器。
+% Phase 1：全量 constrained QP
+qp = tp_plan_qp(request, config);
+assert(qp.metrics.pass, qp.metrics.fail_reason);
+
+% Phase 2：提取活跃约束并求解 fast KKT
+template = tp_extract_kkt_template(qp, config);
+kkt = tp_plan_kkt(qp, template, config);
+assert(kkt.metrics.pass);
+
+% 任意时刻查询 p/v/a/j/snap
+sample = tp_eval(kkt, [0, 1, 2, request.duration_s]);
+
+% 显示轨迹
+tp_plot_plan(kkt);
+```
+
+数据流为：
+
+```text
+初始/终端 p-v-a-j + 时长 + 三阶段约束
+                    |
+                    v
+            full constrained QP
+                    |
+          轨迹 + 约束余量/乘子
+                    v
+          活跃约束模板提取
+                    |
+                    v
+              fast KKT 轨迹
+                    |
+                    v
+             p/v/a/j/snap 输出
+```
+
+## 修改任务
+
+位置使用 NED 坐标：`x` 向前、`y` 向右、`z` 向下，因此 10 m 高度写成 `z=-10`。
+
+```matlab
+request = tp_default_request("50m");
+request.name = "custom_45m_12m";
+request.target.p_ned_m = [45, 0, -12];
+request.target.v_ned_mps = [9, 0, 0];
+request.target.a_ned_mps2 = [0.7, 0, 0];
+request.duration_s = 6.0;
+
+config = tp_default_config();
+config.constraints.phase_height_corridor_m = 1.5;
+
+qp = tp_plan_qp(request, config);
+```
+
+完整字段、单位和三阶段参数见 [配置说明](docs/CONFIGURATION.md)。自定义任务不自动继承 40/50 m 的 PASS 结论，必须检查 `qp.metrics.pass`、约束余量和轨迹图。
+
+## 输出文件
+
+`run_planner_example(..., true)` 会创建带时间戳的目录，其中包括：
+
+- `trajectory.csv`：时间、位置、速度、加速度、jerk 和 snap；
+- `metrics.csv`：QP 或 KKT 验收指标；
+- `constraint_audit.csv`：QP 约束余量、乘子和活跃标记；
+- `plan.mat`：完整 MATLAB 规划结果；
+- `trajectory.png`：轨迹及一到三阶导数图。
+
+默认不会覆盖已有输出目录，`outputs/` 内容也不会进入 Git。
+
+## 验证
+
+从仓库根目录运行：
+
+```matlab
+startup
+cd tests
+run_all_tests
+```
+
+该命令已实际运行并通过 40 m、50 m 的 QP/KKT、三阶段形态、端点和“仓库不含模型”检查。具体数值见 [验证报告](docs/VALIDATION.md)。
+
+## 边界
+
+- 本仓库只证明轨迹优化和 QP→KKT 降阶，不证明飞机能够跟踪该轨迹。
+- 不包含执行器延迟、地面接触、支架变形、控制器、风或传感器噪声。
+- 当前 fast KKT 验证是由同任务全量 QP 提取的一次性活跃集；对大幅改变的任务，应重新运行 QP 和活跃集提取。
+- `D:\Program\ST` 和原 `GJ` 仓库不是运行依赖，也不会被本仓库写入。
+
+## 延伸阅读
+
+1. [架构与边界](docs/ARCHITECTURE.md)
+2. [配置与自定义任务](docs/CONFIGURATION.md)
+3. [验证报告](docs/VALIDATION.md)
+4. [来源记录](docs/PROVENANCE.md)
